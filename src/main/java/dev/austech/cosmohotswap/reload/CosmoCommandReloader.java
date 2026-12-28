@@ -188,11 +188,13 @@ public final class CosmoCommandReloader {
             Object owningModule = moduleReloader.findOwningModuleForClass(clazz);
             if (owningModule != null) {
                 if (!moduleReloader.isModuleEnabled(owningModule)) {
+                    context.markSpecialized(clazz);
                     HotswapLog.debug("Skipped command class " + clazz.getSimpleName()
                             + ": owning module '" + moduleReloader.getModuleName(owningModule) + "' is disabled.");
                     return;
                 }
                 if (!moduleReloader.isModuleAutoDiscoverCommands(owningModule)) {
+                    context.markSpecialized(clazz);
                     HotswapLog.debug("Skipped command class " + clazz.getSimpleName()
                             + ": owning module '" + moduleReloader.getModuleName(owningModule)
                             + "' has autoDiscoverCommands=false.");

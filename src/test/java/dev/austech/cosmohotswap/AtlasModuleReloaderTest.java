@@ -5,8 +5,11 @@ import dev.austech.atlas.module.ModuleInfo;
 import dev.austech.atlas.module.ModuleManager;
 import dev.austech.atlas.module.NoRegister;
 import dev.austech.cosmo.spigot.command.CommandManager;
+import dev.austech.cosmo.spigot.menu.MenuManager;
+import dev.austech.cosmo.spigot.menu.MenuSession;
 import dev.austech.cosmohotswap.fixtures.moddisabled.DisabledFixtureModule;
 import dev.austech.cosmohotswap.fixtures.modenabled.EnabledFixtureModule;
+import dev.austech.cosmohotswap.fixtures.modenabled.items.ChildHelperItem;
 import org.junit.jupiter.api.Test;
 
 import java.util.Collections;
@@ -14,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -168,6 +172,108 @@ class AtlasModuleReloaderTest {
 
             assertFalse(mm.getModule(NoRegisterModule.class).isPresent());
             assertFalse(alreadyRegistered.isEnabled());
+        }
+    }
+
+    @Test
+    void reloadsOwningEnabledModuleOnceWhenInternalChildClassesChange() throws Exception {
+        try (FakeBukkitEnvironment env = new FakeBukkitEnvironment()) {
+            CommandManager cm = new CommandManager();
+            ModuleManager mm = new ModuleManager(env.ownerPlugin, cm);
+            env.registerService(CommandManager.class, cm);
+            env.registerService(ModuleManager.class, mm);
+
+            EnabledFixtureModule oldMod = new EnabledFixtureModule();
+            mm.registerModule(oldMod, true);
+            mm.lifecycleEvents.clear();
+            mm.persistedChanges.clear();
+
+            // Simulate editing two ModModeItem-like classes in a subpackage of EnabledFixtureModule
+            Map<Class<?>, ReloadKind> batch = new LinkedHashMap<Class<?>, ReloadKind>();
+            batch.put(ChildHelperItem.class, ReloadKind.REDEFINED);
+            batch.put(ChildHelperItem.SecondChildHelperItem.class, ReloadKind.REDEFINED);
+
+            HotswapConfig config = new HotswapConfig();
+            config.setNotifyStaff(false);
+
+            List<ReloadOutcome> outcomes = ReloadPipeline.executeBatch(
+                    env.pluginClassLoader, env.ownerPlugin, batch, Collections.<Class<?>>emptySet(), config
+            );
+
+            // Owning module was reloaded exactly once (fresh instance enabled, old disabled)
+            EnabledFixtureModule freshMod = mm.getModule(EnabledFixtureModule.class).orElse(null);
+            assertNotNull(freshMod);
+            assertNotSame(oldMod, freshMod);
+            assertTrue(freshMod.isEnabled());
+            assertFalse(oldMod.isEnabled());
+            assertEquals(1, freshMod.enableCalls);
+            assertTrue(mm.persistedChanges.isEmpty());
+            assertEquals(2, outcomes.size());
+            assertEquals(ReloadOutcome.Category.MODULE, outcomes.get(0).getCategory());
+            assertTrue(outcomes.get(0).getDetail().contains("reloaded owning module 'EnabledMod'"));
+        }
+    }
+
+    @Test
+    void menuEditInsideModuleRefreshesMenuWithoutReloadingOwningModule() throws Exception {
+        try (FakeBukkitEnvironment env = new FakeBukkitEnvironment()) {
+            CommandManager cm = new CommandManager();
+            ModuleManager mm = new ModuleManager(env.ownerPlugin, cm);
+            MenuManager menuManager = new MenuManager();
+            env.registerService(CommandManager.class, cm);
+            env.registerService(ModuleManager.class, mm);
+            env.registerService(MenuManager.class, menuManager);
+
+            EnabledFixtureModule mod = new EnabledFixtureModule();
+            mm.registerModule(mod, true);
+
+            ChildHelperItem.ModuleOwnedMenu openMenu = new ChildHelperItem.ModuleOwnedMenu();
+            MenuSession session = new MenuSession(openMenu);
+            menuManager.putSession(UUID.randomUUID(), session);
+
+            Map<Class<?>, ReloadKind> batch = new LinkedHashMap<Class<?>, ReloadKind>();
+            batch.put(ChildHelperItem.ModuleOwnedMenu.InnerHelper.class, ReloadKind.REDEFINED);
+
+            HotswapConfig config = new HotswapConfig();
+            config.setNotifyStaff(false);
+
+            ReloadPipeline.executeBatch(
+                    env.pluginClassLoader, env.ownerPlugin, batch, Collections.<Class<?>>emptySet(), config
+            );
+
+            // Menu refreshed live, while owning module stayed intact (same instance, not disabled)
+            assertEquals(1, session.refreshCount);
+            assertSame(mod, mm.getModule(EnabledFixtureModule.class).orElse(null));
+            assertEquals(0, mod.disableCalls);
+        }
+    }
+
+    @Test
+    void respectsReloadOwningModuleFalseConfig() throws Exception {
+        try (FakeBukkitEnvironment env = new FakeBukkitEnvironment()) {
+            CommandManager cm = new CommandManager();
+            ModuleManager mm = new ModuleManager(env.ownerPlugin, cm);
+            env.registerService(CommandManager.class, cm);
+            env.registerService(ModuleManager.class, mm);
+
+            EnabledFixtureModule mod = new EnabledFixtureModule();
+            mm.registerModule(mod, true);
+
+            Map<Class<?>, ReloadKind> batch = Collections.<Class<?>, ReloadKind>singletonMap(
+                    ChildHelperItem.class, ReloadKind.REDEFINED
+            );
+
+            HotswapConfig config = new HotswapConfig();
+            config.setNotifyStaff(false);
+            config.setReloadOwningModule(false);
+
+            List<ReloadOutcome> outcomes = ReloadPipeline.executeBatch(
+                    env.pluginClassLoader, env.ownerPlugin, batch, Collections.<Class<?>>emptySet(), config
+            );
+
+            assertSame(mod, mm.getModule(EnabledFixtureModule.class).orElse(null));
+            assertEquals(0, mod.disableCalls);
+            assertEquals(ReloadOutcome.Category.HOTSWAP, outcomes.get(0).getCategory());
         }
     }
 

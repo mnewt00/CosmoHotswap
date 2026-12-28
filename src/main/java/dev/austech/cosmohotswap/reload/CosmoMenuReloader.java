@@ -77,6 +77,7 @@ public final class CosmoMenuReloader {
                 while (enclosing != null) {
                     if (menuBaseClass.isAssignableFrom(enclosing) && enclosing != menuBaseClass) {
                         menuClassesToRefresh.putIfAbsent(enclosing, kind);
+                        context.markSpecialized(clazz);
                         break;
                     }
                     enclosing = enclosing.getEnclosingClass();

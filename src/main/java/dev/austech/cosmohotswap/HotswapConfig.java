@@ -37,6 +37,7 @@ public final class HotswapConfig {
     private volatile String notifyPermission = "cosmohotswap.notify";
     private volatile boolean notifyPlainClasses = true;
     private volatile boolean reloadModules = true;
+    private volatile boolean reloadOwningModule = true;
     private volatile boolean reinstantiateModules = true;
     private volatile boolean refreshMenus = true;
     private volatile boolean autoRegisterNewListeners = true;
@@ -54,6 +55,7 @@ public final class HotswapConfig {
         }
         notifyPlainClasses = parseBoolean(System.getProperty(PROP_PREFIX + "notifyPlainClasses"), notifyPlainClasses);
         reloadModules = parseBoolean(System.getProperty(PROP_PREFIX + "reloadModules"), reloadModules);
+        reloadOwningModule = parseBoolean(System.getProperty(PROP_PREFIX + "reloadOwningModule"), reloadOwningModule);
         reinstantiateModules = parseBoolean(System.getProperty(PROP_PREFIX + "reinstantiateModules"), reinstantiateModules);
         refreshMenus = parseBoolean(System.getProperty(PROP_PREFIX + "refreshMenus"), refreshMenus);
         autoRegisterNewListeners = parseBoolean(
@@ -84,6 +86,9 @@ public final class HotswapConfig {
         }
         if (parsed.containsKey("reloadModules")) {
             reloadModules = parseBoolean(parsed.get("reloadModules"), reloadModules);
+        }
+        if (parsed.containsKey("reloadOwningModule")) {
+            reloadOwningModule = parseBoolean(parsed.get("reloadOwningModule"), reloadOwningModule);
         }
         if (parsed.containsKey("reinstantiateModules")) {
             reinstantiateModules = parseBoolean(parsed.get("reinstantiateModules"), reinstantiateModules);
@@ -136,6 +141,14 @@ public final class HotswapConfig {
 
     public void setReloadModules(boolean reloadModules) {
         this.reloadModules = reloadModules;
+    }
+
+    public boolean isReloadOwningModule() {
+        return reloadOwningModule;
+    }
+
+    public void setReloadOwningModule(boolean reloadOwningModule) {
+        this.reloadOwningModule = reloadOwningModule;
     }
 
     public boolean isReinstantiateModules() {

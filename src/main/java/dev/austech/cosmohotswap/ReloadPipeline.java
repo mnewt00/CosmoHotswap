@@ -71,7 +71,12 @@ public final class ReloadPipeline {
         // 5. Live-refresh open Cosmo Menus / MenuButtons
         CosmoMenuReloader.processBatch(context);
 
-        // 6. Record plain hot-swapped classes (not matched by any specialized reloader)
+        // 6. Reload owning enabled Atlas Module for unhandled child classes (e.g. ModModeItems, managers, helpers)
+        if (moduleReloader != null) {
+            moduleReloader.processOwningModulesForUnhandledClasses(context);
+        }
+
+        // 7. Record plain hot-swapped classes (not matched by any specialized reloader)
         for (Map.Entry<Class<?>, ReloadKind> entry : batch.entrySet()) {
             Class<?> clazz = entry.getKey();
             if (!context.isSpecialized(clazz)) {

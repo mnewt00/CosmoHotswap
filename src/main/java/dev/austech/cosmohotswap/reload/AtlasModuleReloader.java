@@ -46,6 +46,7 @@ public final class AtlasModuleReloader {
     private final Class<?> moduleBaseClass;
     private final Class<? extends Annotation> moduleInfoAnnotation;
     private final Class<? extends Annotation> cosmoCommandAnnotation;
+    private final Set<Class<?>> reloadedModuleClasses = new LinkedHashSet<Class<?>>();
 
     @SuppressWarnings("unchecked")
     public static AtlasModuleReloader tryCreate(ClassLoader classLoader) {
@@ -117,6 +118,126 @@ public final class AtlasModuleReloader {
                 ));
             }
         }
+        // Reload owning enabled modules when a non-listener/non-command/non-menu child class
+        // inside a module's package tree changes (e.g. ModModeItem subclasses, managers, helpers).
+        // Executed after specialized in-place reloaders so Listeners, Commands, and Menus stay in-place.
+    }
+
+    /**
+     * Step 6 of the reload pipeline: for any remaining unhandled classes inside an enabled Atlas
+     * module's package tree (such as {@code ModModeItem} implementations, managers, or helpers whose
+     * constructor/onEnable wiring must re-run), reload their owning module once per batch.
+     */
+    public void processOwningModulesForUnhandledClasses(ReloadContext context) {
+        if (!context.getConfig().isReloadModules() || !context.getConfig().isReloadOwningModule()) {
+            return;
+        }
+
+        // Group unhandled classes by owning enabled module while preserving batch order
+        Map<Object, List<Map.Entry<Class<?>, ReloadKind>>> byModule =
+                new IdentityHashMap<Object, List<Map.Entry<Class<?>, ReloadKind>>>();
+        List<Object> orderedModules = new ArrayList<Object>();
+
+        for (Map.Entry<Class<?>, ReloadKind> entry : context.getBatch().entrySet()) {
+            Class<?> clazz = entry.getKey();
+            if (context.isSpecialized(clazz) || isModuleClass(clazz)) {
+                continue;
+            }
+            Object owningModule = findOwningModuleForClass(clazz);
+            if (owningModule == null || !isModuleEnabled(owningModule)) {
+                continue;
+            }
+            if (reloadedModuleClasses.contains(owningModule.getClass())) {
+                context.markSpecialized(clazz);
+                continue;
+            }
+            List<Map.Entry<Class<?>, ReloadKind>> list = byModule.get(owningModule);
+            if (list == null) {
+                list = new ArrayList<Map.Entry<Class<?>, ReloadKind>>();
+                byModule.put(owningModule, list);
+                orderedModules.add(owningModule);
+            }
+            list.add(entry);
+        }
+
+        for (Object owningModule : orderedModules) {
+            List<Map.Entry<Class<?>, ReloadKind>> triggers = byModule.get(owningModule);
+            String moduleName = getModuleName(owningModule);
+            try {
+                boolean enabled = reloadExistingModule(context, owningModule);
+                reloadedModuleClasses.add(owningModule.getClass());
+                for (Map.Entry<Class<?>, ReloadKind> trigger : triggers) {
+                    context.recordOutcome(new ReloadOutcome(
+                            trigger.getKey(),
+                            trigger.getValue(),
+                            ReloadOutcome.Category.MODULE,
+                            enabled
+                                    ? "reloaded owning module '" + moduleName + "'"
+                                    : "failed to re-enable owning module '" + moduleName + "'"
+                    ));
+                }
+            } catch (Throwable t) {
+                HotswapLog.warning("Failed to reload owning module '" + moduleName + "'", t);
+                for (Map.Entry<Class<?>, ReloadKind> trigger : triggers) {
+                    context.recordOutcome(new ReloadOutcome(
+                            trigger.getKey(),
+                            trigger.getValue(),
+                            ReloadOutcome.Category.ERROR,
+                            "owning module '" + moduleName + "' reload failed: " + rootMessage(t),
+                            t
+                    ));
+                }
+            }
+        }
+    }
+
+    private boolean reloadExistingModule(ReloadContext context, Object existing) throws Exception {
+        Class<?> moduleClass = existing.getClass();
+        boolean wasForced = !isEligibleForServer(existing);
+        List<Object> transitiveDependents = collectTransitiveEnabledDependents(existing);
+        Map<Object, Boolean> dependentForcedFlags = new IdentityHashMap<Object, Boolean>();
+        for (Object dep : transitiveDependents) {
+            dependentForcedFlags.put(dep, Boolean.valueOf(!isEligibleForServer(dep)));
+        }
+
+        Constructor<?> noArgCtor = findNoArgConstructor(moduleClass);
+        if (context.getConfig().isReinstantiateModules() && noArgCtor != null) {
+            noArgCtor.setAccessible(true);
+            Object fresh = noArgCtor.newInstance();
+
+            invokeUnregisterModule(existing);
+            try {
+                invokeRegisterModule(fresh, false);
+            } catch (Exception registerEx) {
+                try {
+                    invokeRegisterModule(existing, false);
+                    enableModuleWithoutPersisting(existing, wasForced);
+                } catch (Throwable rollbackEx) {
+                    HotswapLog.warning("Failed to roll back module '" + getModuleName(existing) + "'", rollbackEx);
+                }
+                throw registerEx;
+            }
+
+            boolean enabled = enableModuleWithoutPersisting(fresh, wasForced);
+            if (enabled) {
+                registerHotCreatedCommandsForModule(context, fresh);
+                List<Object> restoreOrder = new ArrayList<Object>(transitiveDependents);
+                Collections.reverse(restoreOrder);
+                for (Object dep : restoreOrder) {
+                    boolean depForced = Boolean.TRUE.equals(dependentForcedFlags.get(dep));
+                    enableModuleWithoutPersisting(dep, depForced);
+                }
+            }
+            markModuleAndOwnedClassesHandled(context, fresh);
+            return enabled;
+        }
+
+        boolean enabled = invokeReloadModule(existing);
+        if (enabled) {
+            registerHotCreatedCommandsForModule(context, existing);
+        }
+        markModuleAndOwnedClassesHandled(context, existing);
+        return enabled;
     }
 
     private void handleModuleClass(ReloadContext context, Class<?> moduleClass, ReloadKind kind) throws Exception {
@@ -459,6 +580,7 @@ public final class AtlasModuleReloader {
     }
 
     private void markModuleAndOwnedClassesHandled(ReloadContext context, Object module) {
+        reloadedModuleClasses.add(module.getClass());
         context.markHandledByModuleReload(module.getClass());
         for (Object listener : readCollectionField(module, "activeListeners")) {
             if (listener != null) {

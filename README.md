@@ -18,6 +18,9 @@ deduplicated, and executed in deterministic order on the Bukkit main thread:
       `reinstantiateModules=false`).
     - Preserves disabled state (editing a disabled module never unexpectedly enables it), unregisters modules annotated
       with `@NoRegister`, and auto-registers newly created `@ModuleInfo` modules.
+    - Automatically reloads the owning enabled `Module` when an internal module class (such as a `ModModeItem`,
+      manager, or helper whose constructor/setup runs during `onEnable()`) is hot-swapped, while keeping `Listener`,
+      `@Command`, and `Menu` edits in-place.
     - Deduplicates reloads when a `Module` and its owned `Listener`/`Command` classes are modified in the same compile
       batch.
 2. **Bukkit `Listener`s**
@@ -86,6 +89,7 @@ Pass options either as `-Dcosmohotswap.<key>=<value>` system properties or agent
 | `notifyPermission`         | `cosmohotswap.notify` | Permission node for staff notifications.                                                                                                 |
 | `notifyPlainClasses`       | `true`                | Notify staff when plain non-Bukkit/Cosmo/Atlas classes are hot-swapped.                                                                  |
 | `reloadModules`            | `true`                | Enable Atlas `Module` hot-reloading.                                                                                                     |
+| `reloadOwningModule`       | `true`                | Reload the owning enabled Atlas `Module` when an internal non-Listener/Command/Menu class in its package (e.g. `ModModeItem`) changes.   |
 | `reinstantiateModules`     | `true`                | Re-instantiate modules with a no-arg constructor to pick up `@ModuleInfo` & constructor changes (falls back to in-place `reloadModule`). |
 | `refreshMenus`             | `true`                | Live-refresh open Cosmo `MenuSession`s on `Menu`/`MenuButton` reload.                                                                    |
 | `autoRegisterNewListeners` | `true`                | Auto-register newly discovered standalone (non-module) `Listener` classes with a no-arg constructor.                                     |

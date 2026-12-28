@@ -193,6 +193,7 @@ public final class ListenerReloader {
             Object owningModule = moduleReloader.findOwningModuleForClass(clazz);
             if (owningModule != null) {
                 // Do not auto-register module listeners outside module lifecycle (e.g. disabled module or conditional listener)
+                context.markSpecialized(clazz);
                 HotswapLog.debug("Skipped inactive module listener " + clazz.getSimpleName()
                         + " (owned by module '" + moduleReloader.getModuleName(owningModule) + "').");
                 return;
