@@ -79,6 +79,7 @@ public class HotswapAgent {
         if (!PluginClassLoaderSupport.isPluginClassLoader(appClassLoader)) {
             return;
         }
+        ClassDirectoryWatcher.getInstance().registerPluginClassLoader(appClassLoader);
         try {
             PluginManagerInvoker.callInitializePlugin(HotswapAgent.class, appClassLoader);
             HotswapLog.debug("Initialized CosmoHotswap watcher for " + appClassLoader);

@@ -55,6 +55,9 @@ public final class CosmoHotswapAgent {
             return;
         }
 
+        ClassDirectoryWatcher watcher = ClassDirectoryWatcher.getInstance();
+        watcher.setInstrumentation(instrumentation);
+
         instrumentation.addTransformer(new ClassFileTransformer() {
             @Override
             public byte[] transform(
@@ -64,14 +67,15 @@ public final class CosmoHotswapAgent {
                     ProtectionDomain protectionDomain,
                     byte[] classfileBuffer
             ) {
-                // Zero overhead on initial class loads: only react to redefinitions in plugin classloaders
-                if (classBeingRedefined == null) {
-                    return null;
-                }
                 if (!PluginClassLoaderSupport.isPluginClassLoader(loader)) {
                     return null;
                 }
-                coordinator.enqueueRedefined(loader, classBeingRedefined);
+                // Register each PluginClassLoader once (O(1) lookup) to auto-watch its extraClasspath/watchDirs
+                watcher.registerPluginClassLoader(loader);
+
+                if (classBeingRedefined != null) {
+                    coordinator.enqueueRedefined(loader, classBeingRedefined);
+                }
                 return null;
             }
         }, true);

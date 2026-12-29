@@ -225,10 +225,20 @@ public final class FakeBukkitEnvironment implements AutoCloseable {
     public static final class FakePluginClassLoader extends ClassLoader {
         @SuppressWarnings("unused")
         private final Plugin plugin;
+        public final Map<String, Class<?>> classes = new LinkedHashMap<String, Class<?>>();
 
         public FakePluginClassLoader(ClassLoader parent, Plugin plugin) {
             super(parent);
             this.plugin = plugin;
+        }
+
+        @Override
+        protected Class<?> findClass(String name) throws ClassNotFoundException {
+            Class<?> cached = classes.get(name);
+            if (cached != null) {
+                return cached;
+            }
+            return super.findClass(name);
         }
     }
 

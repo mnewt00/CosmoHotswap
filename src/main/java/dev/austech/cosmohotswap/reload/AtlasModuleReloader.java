@@ -406,19 +406,17 @@ public final class AtlasModuleReloader {
         }
 
         // 2. Most-specific package ownership (respecting sibling modules in shared packages)
-        Package targetPkg = clazz.getPackage();
-        if (targetPkg == null) {
+        String targetPkgName = packageNameOf(clazz);
+        if (targetPkgName.isEmpty()) {
             return null;
         }
-        String targetPkgName = targetPkg.getName();
 
         Map<String, List<Object>> modulesByPackage = new LinkedHashMap<String, List<Object>>();
         for (Object module : modules) {
-            Package pkg = module.getClass().getPackage();
-            if (pkg == null) {
+            String pkgName = packageNameOf(module.getClass());
+            if (pkgName.isEmpty()) {
                 continue;
             }
-            String pkgName = pkg.getName();
             List<Object> list = modulesByPackage.get(pkgName);
             if (list == null) {
                 list = new ArrayList<Object>();
@@ -785,6 +783,16 @@ public final class AtlasModuleReloader {
         } catch (NoSuchMethodException ignored) {
             return null;
         }
+    }
+
+    private static String packageNameOf(Class<?> clazz) {
+        Package pkg = clazz.getPackage();
+        if (pkg != null) {
+            return pkg.getName();
+        }
+        String name = clazz.getName();
+        int lastDot = name.lastIndexOf('.');
+        return lastDot >= 0 ? name.substring(0, lastDot) : "";
     }
 
     private static boolean isInPackage(String packageName, String basePackage) {

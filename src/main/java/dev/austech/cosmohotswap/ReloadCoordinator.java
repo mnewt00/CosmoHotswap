@@ -50,6 +50,7 @@ public final class ReloadCoordinator {
     private final Object lock = new Object();
     private final Map<ClassLoader, PendingBatch> pendingBatches = new WeakHashMap<ClassLoader, PendingBatch>();
     private final Map<ClassLoader, Set<Class<?>>> hotCreatedClasses = new WeakHashMap<ClassLoader, Set<Class<?>>>();
+    private final Map<Class<?>, Long> lastRedefinedAtMillis = new WeakHashMap<Class<?>, Long>();
 
     private volatile ScheduledExecutorService fallbackExecutor;
 
@@ -80,11 +81,32 @@ public final class ReloadCoordinator {
     }
 
     public void enqueueRedefined(ClassLoader classLoader, Class<?> clazz) {
+        markRedefinedNow(clazz);
         enqueue(classLoader, clazz, ReloadKind.REDEFINED, defaultDelayScheduler);
     }
 
     public void enqueueRedefined(ClassLoader classLoader, Class<?> clazz, DelayScheduler scheduler) {
+        markRedefinedNow(clazz);
         enqueue(classLoader, clazz, ReloadKind.REDEFINED, scheduler != null ? scheduler : defaultDelayScheduler);
+    }
+
+    public boolean wasRecentlyRedefined(Class<?> clazz, long windowMs) {
+        if (clazz == null) {
+            return false;
+        }
+        synchronized (lock) {
+            Long ts = lastRedefinedAtMillis.get(clazz);
+            return ts != null && (System.currentTimeMillis() - ts.longValue()) <= windowMs;
+        }
+    }
+
+    private void markRedefinedNow(Class<?> clazz) {
+        if (clazz == null) {
+            return;
+        }
+        synchronized (lock) {
+            lastRedefinedAtMillis.put(clazz, Long.valueOf(System.currentTimeMillis()));
+        }
     }
 
     public void enqueueCreated(ClassLoader classLoader, Class<?> clazz) {

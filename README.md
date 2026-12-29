@@ -93,3 +93,6 @@ Pass options either as `-Dcosmohotswap.<key>=<value>` system properties or agent
 | `reinstantiateModules`     | `true`                | Re-instantiate modules with a no-arg constructor to pick up `@ModuleInfo` & constructor changes (falls back to in-place `reloadModule`). |
 | `refreshMenus`             | `true`                | Live-refresh open Cosmo `MenuSession`s on `Menu`/`MenuButton` reload.                                                                    |
 | `autoRegisterNewListeners` | `true`                | Auto-register newly discovered standalone (non-module) `Listener` classes with a no-arg constructor.                                     |
+| `watchEnabled`             | `true`                | Watch compiled output dirs (`extraClasspath` from `hotswap-agent.properties` and `watchDirs`) to load brand-new `.class` files live.     |
+| `watchPollMs`              | `400`                 | Poll interval (ms) for detecting newly compiled or updated `.class` files on disk (avoids macOS 10s `WatchService` delay).               |
+| `watchDirs`                | *(empty)*             | Optional comma/semicolon-separated compiled class directories to watch in addition to each plugin's `extraClasspath`.                    |

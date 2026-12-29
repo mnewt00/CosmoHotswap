@@ -18,8 +18,10 @@
 
 package dev.austech.cosmohotswap;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -41,6 +43,9 @@ public final class HotswapConfig {
     private volatile boolean reinstantiateModules = true;
     private volatile boolean refreshMenus = true;
     private volatile boolean autoRegisterNewListeners = true;
+    private volatile boolean watchEnabled = true;
+    private volatile int watchPollMs = 400;
+    private volatile List<String> watchDirs = Collections.emptyList();
 
     public HotswapConfig() {
         applySystemProperties();
@@ -62,6 +67,12 @@ public final class HotswapConfig {
                 System.getProperty(PROP_PREFIX + "autoRegisterNewListeners"),
                 autoRegisterNewListeners
         );
+        watchEnabled = parseBoolean(System.getProperty(PROP_PREFIX + "watchEnabled"), watchEnabled);
+        watchPollMs = parseInt(System.getProperty(PROP_PREFIX + "watchPollMs"), watchPollMs, 100, 5_000);
+        String dirs = System.getProperty(PROP_PREFIX + "watchDirs");
+        if (dirs != null && !dirs.trim().isEmpty()) {
+            watchDirs = parsePathList(dirs);
+        }
     }
 
     public void applyAgentArgs(String agentArgs) {
@@ -98,6 +109,15 @@ public final class HotswapConfig {
         }
         if (parsed.containsKey("autoRegisterNewListeners")) {
             autoRegisterNewListeners = parseBoolean(parsed.get("autoRegisterNewListeners"), autoRegisterNewListeners);
+        }
+        if (parsed.containsKey("watchEnabled")) {
+            watchEnabled = parseBoolean(parsed.get("watchEnabled"), watchEnabled);
+        }
+        if (parsed.containsKey("watchPollMs")) {
+            watchPollMs = parseInt(parsed.get("watchPollMs"), watchPollMs, 100, 5_000);
+        }
+        if (parsed.containsKey("watchDirs")) {
+            watchDirs = parsePathList(parsed.get("watchDirs"));
         }
     }
 
@@ -173,6 +193,46 @@ public final class HotswapConfig {
 
     public void setAutoRegisterNewListeners(boolean autoRegisterNewListeners) {
         this.autoRegisterNewListeners = autoRegisterNewListeners;
+    }
+
+    public boolean isWatchEnabled() {
+        return watchEnabled;
+    }
+
+    public void setWatchEnabled(boolean watchEnabled) {
+        this.watchEnabled = watchEnabled;
+    }
+
+    public int getWatchPollMs() {
+        return watchPollMs;
+    }
+
+    public void setWatchPollMs(int watchPollMs) {
+        this.watchPollMs = Math.max(100, Math.min(5_000, watchPollMs));
+    }
+
+    public List<String> getWatchDirs() {
+        return watchDirs;
+    }
+
+    public void setWatchDirs(List<String> watchDirs) {
+        this.watchDirs = watchDirs != null
+                ? Collections.unmodifiableList(new ArrayList<String>(watchDirs))
+                : Collections.<String>emptyList();
+    }
+
+    private static List<String> parsePathList(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<String> result = new ArrayList<String>();
+        for (String part : raw.split("[;,]")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) {
+                result.add(trimmed);
+            }
+        }
+        return Collections.unmodifiableList(result);
     }
 
     private static Map<String, String> parseArgs(String agentArgs) {
